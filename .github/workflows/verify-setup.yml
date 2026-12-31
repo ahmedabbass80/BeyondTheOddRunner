@@ -1,6 +1,10 @@
 name: Verify Beyond the Odd runner setup
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-setup.yml'
   workflow_dispatch:
 
 permissions:
