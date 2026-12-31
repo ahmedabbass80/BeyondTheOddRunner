@@ -2,13 +2,18 @@ name: Verify Beyond the Odd runner setup
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "runner-once/verify-code-and-oauth.txt"
 
 permissions:
   contents: read
 
 jobs:
   verify-private-access-and-secrets:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run private regression and OAuth verification'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check secret presence and inspect token access without exposing values
         env:
@@ -77,8 +82,20 @@ jobs:
           path: private-project
           persist-credentials: false
 
-      - name: Install minimal Google API client for OAuth verification
-        run: python -m pip install --disable-pip-version-check google-auth google-api-python-client
+      - name: Set up Python 3.11 for project regression tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: private-project/requirements.txt
+
+      - name: Install private project dependencies
+        working-directory: private-project
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Run complete private project regression suite
+        working-directory: private-project
+        run: python -m unittest discover -s tests -v
 
       - name: Verify YouTube OAuth refresh and channel access (no upload)
         working-directory: private-project
