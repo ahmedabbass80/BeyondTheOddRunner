@@ -14,7 +14,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run private regression and OAuth verification'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    timeout-minutes: 45
     steps:
       - name: Check secret presence and inspect token access without exposing values
         env:
