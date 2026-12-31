@@ -2,10 +2,6 @@ name: Beyond the Odd – Private production runner
 # One-time kickoff is restricted to this workflow-file update.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/private-production.yml'
   schedule:
     # Three daily Shorts and three weekly long-form release preparations.
     - cron: "17 7 * * *"
