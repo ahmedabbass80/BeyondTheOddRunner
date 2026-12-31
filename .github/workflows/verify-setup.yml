@@ -1,6 +1,10 @@
 name: Verify Beyond the Odd runner setup
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-setup.yml'
   workflow_dispatch:
 
 permissions:
@@ -76,6 +80,77 @@ jobs:
           token: ${{ secrets.SOURCE_REPO_TOKEN }}
           path: private-project
           persist-credentials: false
+
+      - name: Install minimal Google API client for OAuth verification
+        run: python -m pip install --disable-pip-version-check google-auth google-api-python-client
+
+      - name: Verify YouTube OAuth refresh and channel access (no upload)
+        working-directory: private-project
+        env:
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from google.auth.exceptions import RefreshError
+          from google.auth.transport.requests import Request
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          from googleapiclient.errors import HttpError
+
+          expected_scopes = [
+              "https://www.googleapis.com/auth/youtube.readonly",
+              "https://www.googleapis.com/auth/yt-analytics.readonly",
+              "https://www.googleapis.com/auth/youtube.upload",
+          ]
+          info = json.loads(os.environ["YOUTUBE_TOKEN_JSON"])
+          for field in ("client_id", "client_secret", "refresh_token"):
+              if not info.get(field):
+                  print("OAuth token file is missing required field: " + field)
+                  sys.exit(1)
+
+          credentials = Credentials.from_authorized_user_info(info, expected_scopes)
+          try:
+              credentials.refresh(Request())
+          except RefreshError as exc:
+              diagnostic = str(exc).lower()
+              if "invalid_grant" in diagnostic:
+                  print("OAuth refresh failed with invalid_grant: Google rejected this refresh token. It may be revoked, expired, or tied to another OAuth client.")
+              elif "invalid_client" in diagnostic:
+                  print("OAuth refresh failed with invalid_client: the saved OAuth client ID/secret does not match an active Google OAuth client.")
+              elif "unauthorized_client" in diagnostic:
+                  print("OAuth refresh failed with unauthorized_client: this OAuth client is not authorized for the requested grant.")
+              else:
+                  print("OAuth refresh failed with " + type(exc).__name__ + "; the error detail was intentionally not printed.")
+              sys.exit(1)
+
+          print("OAuth refresh succeeded.")
+          granted = set(credentials.granted_scopes or info.get("scopes") or [])
+          missing = [scope for scope in expected_scopes if scope not in granted]
+          if missing:
+              print("OAuth token lacks required YouTube scopes: " + ", ".join(missing))
+              sys.exit(1)
+
+          service = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+          try:
+              response = service.channels().list(part="snippet", mine=True).execute()
+          except HttpError as exc:
+              reason = "unknown"
+              try:
+                  body = json.loads(exc.content.decode("utf-8"))
+                  reason = body.get("error", {}).get("errors", [{}])[0].get("reason", "unknown")
+              except Exception:
+                  pass
+              print("OAuth refresh worked, but YouTube channel access failed: HTTP " + str(exc.resp.status) + ", reason=" + reason)
+              sys.exit(1)
+
+          items = response.get("items", [])
+          if not items:
+              print("OAuth refresh worked, but YouTube returned no channel.")
+              sys.exit(1)
+          print("SUCCESS: OAuth refresh, required scopes, and YouTube channel access all passed. No upload was attempted.")
+          PY
 
       - name: Confirm private project checkout
         run: |
