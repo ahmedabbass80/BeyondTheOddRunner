@@ -1,5 +1,4 @@
 name: Beyond the Odd – Private production runner
-# One-time kickoff is restricted to this workflow-file update.
 
 on:
   schedule:
