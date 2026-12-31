@@ -2,12 +2,16 @@ name: Verify Beyond the Odd runner setup
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "runner-once/verify-code-and-oauth.txt"
 
 permissions:
   contents: read
 
 jobs:
   verify-private-access-and-secrets:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run private regression and OAuth verification'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
