@@ -1,1 +1,0 @@
-One-time production trigger for the first scheduled Short on the new public runner. No secrets or project source are stored here.
