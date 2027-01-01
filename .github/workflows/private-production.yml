@@ -1,6 +1,12 @@
 name: Beyond the Odd – Private production runner
 
 on:
+  # Temporary one-file trigger for a single explicit Public Short verification.
+  push:
+    branches:
+      - main
+    paths:
+      - ".one-time-public-short-test"
   schedule:
     # Three daily Shorts and three weekly long-form release preparations.
     - cron: "17 7 * * *"
