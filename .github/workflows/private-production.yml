@@ -155,6 +155,12 @@ jobs:
 
           content = content.replace(schedule, "", 1)
           content = content.replace(slot, "", 1)
+          extra_open = "&& ((github.event.schedule == '17 7 * * *'"
+          extra_close = "|| 'invalid_schedule'))))))) || (github.event_name == 'workflow_dispatch'"
+          if content.count(extra_open) != 1 or content.count(extra_close) != 1:
+              raise SystemExit("Expression cleanup safeguards failed; workflow file was not changed.")
+          content = content.replace(extra_open, "&& (github.event.schedule == '17 7 * * *'", 1)
+          content = content.replace(extra_close, "|| 'invalid_schedule')))))) || (github.event_name == 'workflow_dispatch'", 1)
           content = content.replace(allowed_slot, "", 1)
           path.write_text(content, encoding="utf-8")
           PY
