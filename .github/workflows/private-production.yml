@@ -29,9 +29,6 @@ on:
           - long_tue
           - long_sat
         default: short_1pm
-  push:
-    paths:
-      - ".github/short-test-trigger-2.txt"
 
 permissions:
   contents: read
