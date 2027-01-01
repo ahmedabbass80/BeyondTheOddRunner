@@ -2,8 +2,6 @@ name: Beyond the Odd – Private production runner
 
 on:
   schedule:
-    - cron: "30 3 * * *"
-      timezone: "Africa/Cairo"
     # Three daily Shorts and three weekly long-form release preparations.
     - cron: "17 7 * * *"
       timezone: "America/New_York"
@@ -31,9 +29,12 @@ on:
           - long_tue
           - long_sat
         default: short_1pm
+  push:
+    paths:
+      - ".github/short-test-trigger.txt"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: beyond-the-odd-private-production
@@ -45,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      RFS_PUBLISH_SLOT: ${{ github.event_name == 'schedule' && (github.event.schedule == '30 3 * * *' && 'short_cairo_0330' || (github.event.schedule == '17 7 * * *' && 'short_1pm' || (github.event.schedule == '17 10 * * *' && 'short_4pm' || (github.event.schedule == '17 13 * * *' && 'short_cairo_0230' || (github.event.schedule == '17 3 * * 6' && 'long_sun' || (github.event.schedule == '17 3 * * 1' && 'long_tue' || (github.event.schedule == '17 3 * * 5' && 'long_sat' || 'invalid_schedule'))))))) || (github.event_name == 'workflow_dispatch' && inputs.publish_slot) || (github.event_name == 'push' && 'short_cairo_0230') || 'invalid_schedule' }}
+      RFS_PUBLISH_SLOT: ${{ github.event_name == 'schedule' && (github.event.schedule == '17 7 * * *' && 'short_1pm' || (github.event.schedule == '17 10 * * *' && 'short_4pm' || (github.event.schedule == '17 13 * * *' && 'short_cairo_0230' || (github.event.schedule == '17 3 * * 6' && 'long_sun' || (github.event.schedule == '17 3 * * 1' && 'long_tue' || (github.event.schedule == '17 3 * * 5' && 'long_sat' || 'invalid_schedule')))))) || (github.event_name == 'workflow_dispatch' && inputs.publish_slot) || (github.event_name == 'push' && 'short_cairo_0230') || 'invalid_schedule' }}
       CONTENT_KIND: ${{ (github.event_name == 'schedule' && contains(fromJSON('["17 3 * * 6","17 3 * * 1","17 3 * * 5"]'), github.event.schedule) || (github.event_name == 'workflow_dispatch' && startsWith(inputs.publish_slot, 'long_')) ) && 'long' || 'short' }}
       RFS_MEDIA_SOURCE: hybrid
       RFS_AUTOMATED_PUBLISH: "yes"
@@ -102,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$RFS_PUBLISH_SLOT" in
-            short_1pm|short_4pm|short_cairo_0230|short_cairo_0330|long_sun|long_tue|long_sat) ;;
+            short_1pm|short_4pm|short_cairo_0230|long_sun|long_tue|long_sat) ;;
             *) echo "Invalid or unmapped production slot."; exit 1 ;;
           esac
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID secret."; exit 1; }
@@ -131,41 +132,3 @@ jobs:
             --output cloud_output \
             --cache .cloud_cache/pixabay_cache.sqlite \
             --max-attempts "$RFS_MAX_EPISODE_ATTEMPTS"
-      - name: Check out runner workflow for one-time schedule cleanup
-        if: always() && github.event_name == 'schedule' && github.event.schedule == '30 3 * * *'
-        uses: actions/checkout@v4
-        with:
-          path: runner-repo
-
-      - name: Remove one-time 03:30 Cairo schedule
-        if: always() && github.event_name == 'schedule' && github.event.schedule == '30 3 * * *'
-        working-directory: runner-repo
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          path = Path(".github/workflows/private-production.yml")
-          content = path.read_text(encoding="utf-8")
-          schedule = """    - cron: "30 3 * * *"\n      timezone: "Africa/Cairo"\n"""
-          slot = "github.event.schedule == '30 3 * * *' && 'short_cairo_0330' || "
-          allowed_slot = "short_cairo_0330|"
-
-          if content.count(schedule) != 1 or content.count(slot) != 1 or content.count(allowed_slot) != 1:
-              raise SystemExit("Cleanup safeguards failed; workflow file was not changed.")
-
-          content = content.replace(schedule, "", 1)
-          content = content.replace(slot, "", 1)
-          extra_open = "&& ((github.event.schedule == '17 7 * * *'"
-          extra_close = "|| 'invalid_schedule'))))))) || (github.event_name == 'workflow_dispatch'"
-          if content.count(extra_open) != 1 or content.count(extra_close) != 1:
-              raise SystemExit("Expression cleanup safeguards failed; workflow file was not changed.")
-          content = content.replace(extra_open, "&& (github.event.schedule == '17 7 * * *'", 1)
-          content = content.replace(extra_close, "|| 'invalid_schedule')))))) || (github.event_name == 'workflow_dispatch'", 1)
-          content = content.replace(allowed_slot, "", 1)
-          path.write_text(content, encoding="utf-8")
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows/private-production.yml
-          git commit -m "Remove one-time Cairo 03:30 test schedule"
-          git push
